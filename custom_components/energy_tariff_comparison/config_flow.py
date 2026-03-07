@@ -46,7 +46,9 @@ class EnergyTariffComparisonFlowHandler(config_entries.ConfigFlow, domain=DOMAIN
                 )
             await self.async_set_unique_id("energy_tariff_comparison")
             self._abort_if_unique_id_configured()
-            if use_dashboard:
+            # Normalize empty entity id to None
+            energy_entity_id = user_input.get(CONF_ENERGY_ENTITY_ID)
+            if use_dashboard or not (energy_entity_id and str(energy_entity_id).strip()):
                 user_input = {**user_input, CONF_ENERGY_ENTITY_ID: None}
             return self.async_create_entry(
                 title=f"Energy Tariff Comparison ({user_input[CONF_PLZ]})",
@@ -90,12 +92,11 @@ class EnergyTariffComparisonFlowHandler(config_entries.ConfigFlow, domain=DOMAIN
                 vol.Required(
                     CONF_USE_ENERGY_DASHBOARD,
                     default=u.get(CONF_USE_ENERGY_DASHBOARD, False),
-                ): selector.BooleanSelector(
-                    selector.BooleanSelectorConfig(
-                        label="Use Energy Dashboard (grid consumption)",
-                    ),
-                ),
-                vol.Optional(CONF_ENERGY_ENTITY_ID): selector.EntitySelector(
+                ): selector.BooleanSelector(selector.BooleanSelectorConfig()),
+                vol.Optional(
+                    CONF_ENERGY_ENTITY_ID,
+                    default=u.get(CONF_ENERGY_ENTITY_ID) or "",
+                ): selector.EntitySelector(
                     selector.EntitySelectorConfig(
                         domain="sensor",
                         multiple=False,
@@ -104,11 +105,7 @@ class EnergyTariffComparisonFlowHandler(config_entries.ConfigFlow, domain=DOMAIN
                 vol.Optional(
                     CONF_CONTRIBUTION_OPT_IN,
                     default=u.get(CONF_CONTRIBUTION_OPT_IN, False),
-                ): selector.BooleanSelector(
-                    selector.BooleanSelectorConfig(
-                        label="Opt in to contribute current price + PLZ to backend",
-                    ),
-                ),
+                ): selector.BooleanSelector(selector.BooleanSelectorConfig()),
                 vol.Optional(CONF_BACKEND_URL, default=u.get(CONF_BACKEND_URL, "")): selector.TextSelector(
                     selector.TextSelectorConfig(
                         type=selector.TextSelectorType.URL,
@@ -164,11 +161,7 @@ class EnergyTariffComparisonOptionsFlowHandler(config_entries.OptionsFlow):
                 vol.Optional(
                     CONF_CONTRIBUTION_OPT_IN,
                     default=u.get(CONF_CONTRIBUTION_OPT_IN, False),
-                ): selector.BooleanSelector(
-                    selector.BooleanSelectorConfig(
-                        label="Opt in to contribute current price + PLZ to backend",
-                    ),
-                ),
+                ): selector.BooleanSelector(selector.BooleanSelectorConfig()),
                 vol.Optional(CONF_BACKEND_URL, default=u.get(CONF_BACKEND_URL, "")): selector.TextSelector(
                     selector.TextSelectorConfig(type=selector.TextSelectorType.URL),
                 ),
