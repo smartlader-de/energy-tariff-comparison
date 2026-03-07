@@ -13,6 +13,12 @@ CONF_INTERVAL_DAYS = "interval_days"
 CONF_CUSTOM_START = "custom_start"
 CONF_CUSTOM_END = "custom_end"
 CONF_ENERGY_ENTITY_ID = "energy_entity_id"
+CONF_USE_ENERGY_DASHBOARD = "use_energy_dashboard"
+
+# v2: Backend and contribution (optional)
+CONF_BACKEND_URL = "backend_url"
+CONF_BACKEND_API_KEY = "backend_api_key"
+CONF_CONTRIBUTION_OPT_IN = "contribution_opt_in"
 
 # Backtest interval presets (days)
 INTERVAL_PRESETS = (7, 30, 90)

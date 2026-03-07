@@ -1,15 +1,17 @@
 # Implementation Plan
 
 **Project**: energy-tariff-comparison  
-**Generated**: 2025-03-07
+**Generated**: 2025-03-07  
+**Updated**: 2025-03-07 (context refresh + Phase 9 deferred)
 
 ## Technical Context & Standards
 
 - **Architecture**: Home Assistant custom integration (single component, coordinator + platforms)
 - **Framework**: Home Assistant 2025.x, Python 3.x
-- **Patterns**: Config flow → ConfigEntry + runtime data (data.py) → DataUpdateCoordinator → platform (sensor); API client in separate module (aiohttp)
-- **Conventions**: `custom_components/<domain>/`; Voluptuous schemas in config_flow; CoordinatorEntity for sensors; domain in const.py
-- **Existing layout**: `custom_components/integration_blueprint/` (to be renamed to `energy_tariff_comparison`), with `__init__.py`, `config_flow.py`, `coordinator.py`, `data.py`, `api.py`, `const.py`, `entity.py`, `sensor.py`, `binary_sensor.py`, `switch.py`, `manifest.json`, `translations/en.json`
+- **Patterns**: Config flow → ConfigEntry + runtime data (data.py) → DataUpdateCoordinator → platform (sensor); API client in separate module (aiohttp); optional Energy Dashboard source via `energy.data.async_get_manager`
+- **Usage sources**: (1) Single entity via `recorder_usage.async_get_usage_series` (history); (2) Energy Dashboard grid via `energy_dashboard.async_get_grid_consumption_statistic_ids` + `recorder_usage.async_get_usage_series_from_statistics` (recorder statistics_during_period)
+- **Conventions**: `custom_components/energy_tariff_comparison/`; Voluptuous + selector in config_flow; CoordinatorEntity for sensors; const.py for DOMAIN, CONF_*, INTERVAL_PRESETS
+- **Existing layout**: `__init__.py`, `config_flow.py`, `coordinator.py`, `data.py`, `const.py`, `entity.py`, `sensor.py`, `recorder_usage.py`, `backtest.py`, `smard.py`, `energy_dashboard.py`, `api.py`, `manifest.json`, `translations/en.json`; optional `binary_sensor.py`, `switch.py` (not in PLATFORMS)
 
 ---
 
@@ -110,13 +112,49 @@
 
 - [x] **Add run_backtest service and optional re-run** (ref: Must-Have 2 – User can change interval and re-run)
   Task ID: phase-8-ui-01
-  > **Implementation**: Register a service (e.g. `energy_tariff_comparison.run_backtest`) in `__init__.py` or a new `services.py` that triggers the coordinator’s `async_request_refresh()` for the single config entry. Optionally allow service data to override interval (only if you support custom start/end in config). Document in translations or README how to call the service (e.g. from a script or button).
+  > **Implementation**: Register a service (e.g. `energy_tariff_comparison.run_backtest`) in `__init__.py` or a new `services.py` that triggers the coordinator's `async_request_refresh()` for the single config entry. Optionally allow service data to override interval (only if you support custom start/end in config). Document in translations or README how to call the service (e.g. from a script or button).
   > **Details**: Use `hass.services.async_register(DOMAIN, "run_backtest", ...)`. Handler should get the config entry and call `coordinator.async_request_refresh()`.
 
 - [x] **Document dedicated UI (Lovelace card)** (ref: Must-Have 2 – dedicated UI)
   Task ID: phase-8-ui-02
   > **Implementation**: Add to integration documentation (e.g. README or docs in the repo) a "Recommended dashboard" section: YAML or UI config for a Lovelace card that shows the backtest sensors (entity card or markdown with entity states) and a button or script that calls `energy_tariff_comparison.run_backtest`. If the project has a `info.md` or HACS info, mention that users can add this card to their dashboard to see backtest results and re-run without opening config.
   > **Details**: Do not implement a custom frontend panel unless specified; v1 "dedicated UI" is satisfied by sensors + service + documented card. Include SMARD attribution (CC BY 4.0) in the docs or in the card copy.
+
+---
+
+## Phase 9: Deferred (v2) – Opt-in contribution & integration detection
+
+*Ref: PRD "Deferred to Later Versions"; design doc §3.4, §4.*
+
+- [x] **Add backend and contribution config keys** (ref: Deferred – Backend configuration)
+  Task ID: phase-9-v2-01
+  > **Implementation**: Edit `custom_components/energy_tariff_comparison/const.py`. Add `CONF_BACKEND_URL`, `CONF_BACKEND_API_KEY`, `CONF_CONTRIBUTION_OPT_IN`. Add default/placeholder values if needed.
+  > **Details**: Keep v1 config keys unchanged. Do not add validation or UI yet; only constants.
+
+- [x] **Extend config flow for backend and opt-in** (ref: Deferred – Backend configuration, Opt-in contribution)
+  Task ID: phase-9-v2-02
+  > **Implementation**: Edit `custom_components/energy_tariff_comparison/config_flow.py`. Add optional steps or fields: backend URL (text, optional), API key (password, optional), contribution opt-in (boolean, default False). Store in entry.data. Ensure reconfig/options flow can update these without breaking existing entries (defaults for missing keys).
+  > **Details**: Use `selector.TextSelector` for URL; use `selector.BooleanSelector` for opt-in. Validation: if contribution opt-in is True, backend URL should be required or show a warning.
+
+- [x] **Implement backend API client for contribute** (ref: Deferred – Opt-in contribution)
+  Task ID: phase-9-v2-03
+  > **Implementation**: Create or extend `custom_components/energy_tariff_comparison/api.py` (or a new `backend_client.py`). Implement async function or class that POSTs to a configurable URL (e.g. `POST /v1/contribute`) with body `{ "plz": "<CONF_PLZ>", "price_now": <float>, "currency": "EUR", "source": "<detected or manual>" }`. Use aiohttp from `async_get_clientsession(hass)`. Accept optional API key header. No retry logic required for v2; log failures. Do not block coordinator or sensors on backend availability.
+  > **Details**: Signature e.g. `async def submit_contribution(hass, backend_url: str, plz: str, price_now: float, api_key: str | None = None) -> bool`. Return True on 2xx, False otherwise. Document expected backend contract in docstring or README.
+
+- [x] **Detect current price from Tibber/Awattar/Ostrom/Octopus** (ref: Deferred – Integration detection)
+  Task ID: phase-9-v2-04
+  > **Implementation**: Create `custom_components/energy_tariff_comparison/current_tariff.py` (or equivalent). Implement logic to discover loaded integrations (e.g. `hass.config_entries.async_entries("tibber")`) and, for each known domain (tibber, awattar, ostrom, octopus), find an entity that provides current electricity price (state in EUR/kWh or similar). Use entity registry or known entity_id patterns per integration; prefer documented entity IDs from HA integration docs. Return structured data e.g. `{ "price": float, "source": str, "entity_id": str | None }` or None if none found.
+  > **Details**: Do not depend on internal component APIs; use only public HA APIs (state, entity registry). If multiple integrations present, prefer one (e.g. first configured) or expose all for UI to choose. This data will feed "current tariff" display and contribution payload.
+
+- [x] **Wire contribution into coordinator or periodic job** (ref: Deferred – Opt-in contribution)
+  Task ID: phase-9-v2-05
+  > **Implementation**: Edit `custom_components/energy_tariff_comparison/coordinator.py` or `__init__.py`. When contribution is opted in and backend URL is set: after coordinator refresh (or on a separate timer), read current price (from current_tariff module or sensor), then call backend client to submit PLZ + price. Do not send usage. Store last contribution result (success/failure, timestamp) in coordinator data or a small state so a sensor can expose "contribution status" if required by PRD.
+  > **Details**: Keep contribution best-effort; never block backtest or raise to user unless PRD specifies. Consider rate limiting (e.g. once per hour) to avoid hammering backend.
+
+- [x] **Add contribution status sensor and UI copy** (ref: Design doc – Sensors and UI)
+  Task ID: phase-9-v2-06
+  > **Implementation**: Edit `custom_components/energy_tariff_comparison/sensor.py`. Add optional sensor for contribution status (e.g. "last success", "last failure", "opted out"). Edit `translations/en.json` and README to document contribution feature and how to enable/disable it.
+  > **Details**: Only add this sensor if PRD/design explicitly requires it for v2; otherwise defer to a later phase.
 
 ---
 

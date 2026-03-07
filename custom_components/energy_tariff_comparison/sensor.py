@@ -53,6 +53,11 @@ ENTITY_DESCRIPTIONS = (
         name="Backtest error",
         icon="mdi:alert",
     ),
+    SensorEntityDescription(
+        key="contribution_status",
+        name="Contribution status",
+        icon="mdi:cloud-upload",
+    ),
 )
 
 
@@ -90,6 +95,16 @@ class EnergyTariffComparisonSensor(EnergyTariffComparisonEntity, SensorEntity):
         if self.coordinator.data is None:
             return None
         key = self.entity_description.key
+        if key == "contribution_status":
+            opted_in = self.coordinator.data.get("contribution_opted_in", False)
+            if not opted_in:
+                return "opted_out"
+            success = self.coordinator.data.get("contribution_last_success")
+            if success is True:
+                return "last_success"
+            if success is False:
+                return "last_failure"
+            return "pending"
         val = self.coordinator.data.get(key)
         if key == "backtest_error" and val:
             return val
@@ -103,9 +118,9 @@ class EnergyTariffComparisonSensor(EnergyTariffComparisonEntity, SensorEntity):
 
     @property
     def available(self) -> bool:
-        """Return True if data is valid (no backtest_error)."""
+        """Return True if data is valid (no backtest_error for backtest sensors)."""
         if self.coordinator.data is None:
             return False
-        if self.entity_description.key == "backtest_error":
+        if self.entity_description.key in ("backtest_error", "contribution_status"):
             return True
         return self.coordinator.data.get("backtest_error") is None

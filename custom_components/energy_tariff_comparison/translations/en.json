@@ -6,11 +6,17 @@
                 "data": {
                     "plz": "Postal code (PLZ)",
                     "interval_days": "Backtest interval",
-                    "energy_entity_id": "Energy consumption sensor"
+                    "use_energy_dashboard": "Use Energy Dashboard (grid consumption)",
+                    "energy_entity_id": "Energy consumption sensor (if not using Energy Dashboard)",
+                    "contribution_opt_in": "Opt in to contribute current price + PLZ to backend",
+                    "backend_url": "Backend URL",
+                    "backend_api_key": "Backend API key"
                 }
             }
         },
         "error": {
+            "entity_required": "Select an energy consumption sensor, or enable 'Use Energy Dashboard'.",
+            "backend_url_required": "Backend URL is required when contribution is enabled.",
             "auth": "Username/Password is wrong.",
             "connection": "Unable to connect to the server.",
             "unknown": "Unknown error occurred."

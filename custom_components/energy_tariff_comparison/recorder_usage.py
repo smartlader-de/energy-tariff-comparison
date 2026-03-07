@@ -2,11 +2,63 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from homeassistant.core import HomeAssistant
+
+
+async def async_get_usage_series_from_statistics(
+    hass: HomeAssistant,
+    statistic_ids: list[str],
+    start: datetime,
+    end: datetime,
+) -> list[tuple[datetime, float]]:
+    """Fetch hourly usage (kWh) from recorder long-term statistics.
+
+    Uses the same statistics the Energy dashboard uses (statistic_id).
+    Merges multiple statistic IDs by summing consumption per hour.
+
+    Returns a list of (datetime, kWh) where datetime is the start of each hour.
+    """
+    if not statistic_ids:
+        return []
+
+    from homeassistant.components.recorder.statistics import statistics_during_period
+
+    def _fetch() -> list[tuple[datetime, float]]:
+        stat_ids_set = set(statistic_ids)
+        result = statistics_during_period(
+            hass,
+            start,
+            end,
+            stat_ids_set,
+            period="hour",
+            units=None,
+            types={"sum"},
+        )
+        if not result:
+            return []
+
+        # Merge all statistic_id series by hour: hour_start -> total kWh
+        by_hour: dict[datetime, float] = {}
+        for _stat_id, rows in result.items():
+            for row in rows:
+                start_ts = row.get("start")
+                sum_val = row.get("sum")
+                if start_ts is None or sum_val is None:
+                    continue
+                try:
+                    dt = datetime.fromtimestamp(start_ts, tz=timezone.utc)
+                except (TypeError, OSError):
+                    continue
+                if start <= dt < end:
+                    by_hour[dt] = by_hour.get(dt, 0.0) + sum_val
+
+        return sorted(by_hour.items(), key=lambda x: x[0])
+
+    return await hass.async_add_executor_job(_fetch)
 
 
 def _parse_state_value(state: str) -> float:

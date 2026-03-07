@@ -1,12 +1,10 @@
 {
   "domain": "energy_tariff_comparison",
   "name": "Energy Tariff Comparison",
-  "codeowners": [
-    "@ludeeus"
-  ],
+  "codeowners": ["@smartlader-de"],
   "config_flow": true,
-  "documentation": "https://github.com/ludeeus/integration_blueprint",
+  "documentation": "https://github.com/smartlader-de/energy-tariff-comparison",
   "iot_class": "cloud_polling",
-  "issue_tracker": "https://github.com/ludeeus/integration_blueprint/issues",
+  "issue_tracker": "https://github.com/smartlader-de/energy-tariff-comparison/issues",
   "version": "0.1.0"
 }

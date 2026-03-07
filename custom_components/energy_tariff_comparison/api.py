@@ -1,12 +1,15 @@
-"""Sample API Client."""
+"""API client and contribution backend for energy_tariff_comparison."""
 
 from __future__ import annotations
 
 import socket
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 import async_timeout
+
+if TYPE_CHECKING:
+    from homeassistant.core import HomeAssistant
 
 
 class EnergyTariffComparisonApiClientError(Exception):
@@ -99,3 +102,49 @@ class EnergyTariffComparisonApiClient:
             raise EnergyTariffComparisonApiClientError(
                 msg,
             ) from exception
+
+
+async def submit_contribution(
+    hass: HomeAssistant,
+    backend_url: str,
+    plz: str,
+    price_now: float,
+    source: str = "manual",
+    api_key: str | None = None,
+) -> bool:
+    """Submit current price + PLZ to the contribution backend (opt-in).
+
+    Backend contract: POST to backend_url/v1/contribute (or backend_url if it
+    already includes path) with JSON body:
+    { "plz": "<plz>", "price_now": <float>, "currency": "EUR", "source": "<source>" }
+    Expects 2xx for success. No retry; best-effort only.
+    """
+    url = backend_url.rstrip("/") + "/v1/contribute" if "/v1/" not in backend_url else backend_url
+    payload: dict[str, Any] = {
+        "plz": plz,
+        "price_now": round(price_now, 4),
+        "currency": "EUR",
+        "source": source,
+    }
+    headers: dict[str, str] = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+
+    from .const import LOGGER
+
+    try:
+        session = async_get_clientsession(hass)
+        async with async_timeout.timeout(10):
+            async with session.post(url, json=payload, headers=headers) as resp:
+                ok = 200 <= resp.status < 300
+                if not ok:
+                    LOGGER.warning(
+                        "Contribution backend returned %s for %s",
+                        resp.status,
+                        url,
+                    )
+                return ok
+    except Exception as err:  # pylint: disable=broad-except
+        LOGGER.warning("Contribution request failed: %s", err)
+        return False

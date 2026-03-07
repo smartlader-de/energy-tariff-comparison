@@ -1,8 +1,7 @@
 """
-Custom integration to integrate energy_tariff_comparison with Home Assistant.
+Energy Tariff Comparison integration for Home Assistant.
 
-For more details about this integration, please refer to
-https://github.com/ludeeus/integration_blueprint
+Backtest your usage against SMARD prices; optional contribution (price + PLZ) to a backend.
 """
 
 from __future__ import annotations

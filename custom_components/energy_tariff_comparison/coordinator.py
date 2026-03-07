@@ -7,9 +7,23 @@ from typing import TYPE_CHECKING, Any
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 
+from .api import submit_contribution
 from .backtest import run_backtest
-from .const import CONF_ENERGY_ENTITY_ID, CONF_INTERVAL_DAYS, CONF_PLZ
-from .recorder_usage import async_get_usage_series
+from .const import (
+    CONF_BACKEND_API_KEY,
+    CONF_BACKEND_URL,
+    CONF_CONTRIBUTION_OPT_IN,
+    CONF_ENERGY_ENTITY_ID,
+    CONF_INTERVAL_DAYS,
+    CONF_PLZ,
+    CONF_USE_ENERGY_DASHBOARD,
+)
+from .current_tariff import async_get_current_tariff
+from .energy_dashboard import async_get_grid_consumption_statistic_ids
+from .recorder_usage import (
+    async_get_usage_series,
+    async_get_usage_series_from_statistics,
+)
 from .smard import (
     RESOLUTION_HOUR,
     get_smard_region_for_plz,
@@ -29,6 +43,8 @@ class EnergyTariffComparisonCoordinator(DataUpdateCoordinator):
 
     config_entry: EnergyTariffComparisonConfigEntry
     smard_client: SmardClient | None = None
+    _last_contribution_at: datetime | None = None
+    _contribution_interval = timedelta(hours=1)
 
     async def _async_update_data(self) -> Any:
         """Fetch usage, SMARD prices, run backtest; return result dict."""
@@ -43,8 +59,10 @@ class EnergyTariffComparisonCoordinator(DataUpdateCoordinator):
             interval_days = int(interval_days_str)
         except (TypeError, ValueError):
             interval_days = 30
-        entity_id = data.get(CONF_ENERGY_ENTITY_ID)
-        if not entity_id:
+        use_dashboard = data.get(CONF_USE_ENERGY_DASHBOARD, False)
+        entity_id = data.get(CONF_ENERGY_ENTITY_ID) if not use_dashboard else None
+
+        if not use_dashboard and not entity_id:
             return {
                 "backtest_error": "No energy entity configured",
                 "backtest_total_cost": None,
@@ -57,14 +75,31 @@ class EnergyTariffComparisonCoordinator(DataUpdateCoordinator):
         end = now.replace(hour=0, minute=0, second=0, microsecond=0)
         start = end - timedelta(days=interval_days)
 
-        # 1) Usage from recorder
+        # 1) Usage from recorder (Energy Dashboard grid stats or single entity)
         try:
-            usage_series = await async_get_usage_series(
-                self.hass,
-                entity_id,
-                start,
-                end,
-            )
+            if use_dashboard:
+                stat_ids = await async_get_grid_consumption_statistic_ids(self.hass)
+                if not stat_ids:
+                    return {
+                        "backtest_error": "Energy Dashboard has no grid consumption source. Configure Settings → Dashboards → Energy with a grid connection.",
+                        "backtest_total_cost": None,
+                        "backtest_total_kwh": None,
+                        "backtest_interval_start": start.isoformat(),
+                        "backtest_interval_end": end.isoformat(),
+                    }
+                usage_series = await async_get_usage_series_from_statistics(
+                    self.hass,
+                    stat_ids,
+                    start,
+                    end,
+                )
+            else:
+                usage_series = await async_get_usage_series(
+                    self.hass,
+                    entity_id,
+                    start,
+                    end,
+                )
         except Exception as e:
             return {
                 "backtest_error": f"Recorder error: {e}",
@@ -134,11 +169,51 @@ class EnergyTariffComparisonCoordinator(DataUpdateCoordinator):
 
         # 3) Backtest
         result = run_backtest(usage_series, price_series)
-        return {
+        opts = entry.options or {}
+        data_merged = {**entry.data, **opts}
+        contribution_opt_in = data_merged.get(CONF_CONTRIBUTION_OPT_IN, False)
+        backend_url = (data_merged.get(CONF_BACKEND_URL) or "").strip()
+
+        out: dict[str, Any] = {
             "backtest_error": None,
             "backtest_total_cost": result.total_cost_eur,
             "backtest_total_kwh": result.total_kwh,
             "backtest_interval_start": start.isoformat(),
             "backtest_interval_end": end.isoformat(),
             "backtest_period_count": result.period_count,
+            "contribution_opted_in": contribution_opt_in,
+            "contribution_last_success": None,
+            "contribution_last_at": None,
         }
+
+        # 4) Opt-in contribution (best-effort, rate-limited)
+        if contribution_opt_in and backend_url:
+            now_utc = datetime.now(timezone.utc)
+            if (
+                self._last_contribution_at is None
+                or (now_utc - self._last_contribution_at) >= self._contribution_interval
+            ):
+                tariff = await async_get_current_tariff(self.hass)
+                if tariff is not None:
+                    api_key = (data_merged.get(CONF_BACKEND_API_KEY) or "").strip() or None
+                    ok = await submit_contribution(
+                        self.hass,
+                        backend_url,
+                        plz,
+                        tariff.price,
+                        source=tariff.source,
+                        api_key=api_key,
+                    )
+                    self._last_contribution_at = now_utc
+                    out["contribution_last_success"] = ok
+                    out["contribution_last_at"] = now_utc.isoformat()
+                else:
+                    if self.data:
+                        out["contribution_last_success"] = self.data.get("contribution_last_success")
+                        out["contribution_last_at"] = self.data.get("contribution_last_at")
+            else:
+                if self.data:
+                    out["contribution_last_success"] = self.data.get("contribution_last_success")
+                    out["contribution_last_at"] = self.data.get("contribution_last_at")
+
+        return out
