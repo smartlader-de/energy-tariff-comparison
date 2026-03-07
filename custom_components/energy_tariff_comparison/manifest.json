@@ -1,6 +1,6 @@
 {
-  "domain": "integration_blueprint",
-  "name": "Integration blueprint",
+  "domain": "energy_tariff_comparison",
+  "name": "Energy Tariff Comparison",
   "codeowners": [
     "@ludeeus"
   ],

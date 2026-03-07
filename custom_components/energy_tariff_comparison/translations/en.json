@@ -2,10 +2,11 @@
     "config": {
         "step": {
             "user": {
-                "description": "If you need help with the configuration have a look here: https://github.com/ludeeus/integration_blueprint",
+                "description": "Configure your postal code (PLZ), backtest interval, and the energy sensor to use for usage data.",
                 "data": {
-                    "username": "Username",
-                    "password": "Password"
+                    "plz": "Postal code (PLZ)",
+                    "interval_days": "Backtest interval",
+                    "energy_entity_id": "Energy consumption sensor"
                 }
             }
         },

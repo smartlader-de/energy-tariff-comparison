@@ -1,46 +1,55 @@
-# Notice
+# Energy Tariff Comparison
 
-The component and platforms in this repository are not meant to be used by a
-user, but as a "blueprint" that custom component developers can build
-upon, to make more awesome stuff.
+Home Assistant integration that backtests your actual usage (from the recorder) against historic SMARD day-ahead prices so you can see if a dynamic tariff would have been cheaper.
 
-HAVE FUN! 😎
+## Features
 
-## Why?
+- **Backtest**: Uses your energy consumption (selected sensor) and SMARD historic prices for a chosen interval (7, 30, or 90 days).
+- **Sensors**: Backtest total cost, total consumption, interval start/end, and error message (if any).
+- **Service**: Call `energy_tariff_comparison.run_backtest` to refresh the backtest on demand (e.g. from a button or script).
 
-This is simple, by having custom_components look (README + structure) the same
-it is easier for developers to help each other and for users to start using them.
+## Data sources
 
-If you are a developer and you want to add things to this "blueprint" that you think more
-developers will have use for, please open a PR to add it :)
+- **Usage**: Home Assistant recorder (local only; no usage data is sent out).
+- **Prices**: [SMARD](https://www.smard.de/) (Bundesnetzagentur), CC BY 4.0. No API key required.
 
-## What?
+## Recommended dashboard
 
-This repository contains multiple files, here is a overview:
+Add a card to your Lovelace dashboard to see backtest results and re-run on demand:
 
-File | Purpose | Documentation
--- | -- | --
-`.devcontainer.json` | Used for development/testing with Visual Studio Code. | [Documentation](https://code.visualstudio.com/docs/remote/containers)
-`.github/ISSUE_TEMPLATE/*.yml` | Templates for the issue tracker | [Documentation](https://help.github.com/en/github/building-a-strong-community/configuring-issue-templates-for-your-repository)
-`custom_components/integration_blueprint/*` | Integration files, this is where everything happens. | [Documentation](https://developers.home-assistant.io/docs/creating_component_index)
-`CONTRIBUTING.md` | Guidelines on how to contribute. | [Documentation](https://help.github.com/en/github/building-a-strong-community/setting-guidelines-for-repository-contributors)
-`LICENSE` | The license file for the project. | [Documentation](https://help.github.com/en/github/creating-cloning-and-archiving-repositories/licensing-a-repository)
-`README.md` | The file you are reading now, should contain info about the integration, installation and configuration instructions. | [Documentation](https://help.github.com/en/github/writing-on-github/basic-writing-and-formatting-syntax)
-`requirements.txt` | Python packages used for development/lint/testing this integration. | [Documentation](https://pip.pypa.io/en/stable/user_guide/#requirements-files)
+1. **Entities card** – Add an entities card and include the sensors from `energy_tariff_comparison` (e.g. Backtest total cost, Backtest total consumption, Backtest interval start/end).
+2. **Button to re-run** – Add a button card or script that calls the service `energy_tariff_comparison.run_backtest` so you can refresh the backtest without opening configuration.
 
-## How?
+Example button (YAML or UI):
 
-1. Create a new repository in GitHub, using this repository as a template by clicking the "Use this template" button in the GitHub UI.
-1. Open your new repository in Visual Studio Code devcontainer (Preferably with the "`Dev Containers: Clone Repository in Named Container Volume...`" option).
-1. Rename all instances of the `integration_blueprint` to `custom_components/<your_integration_domain>` (e.g. `custom_components/awesome_integration`).
-1. Rename all instances of the `Integration Blueprint` to `<Your Integration Name>` (e.g. `Awesome Integration`).
-1. Run the `scripts/develop` to start HA and test out your new integration.
+```yaml
+type: button
+name: Refresh backtest
+tap_action:
+  action: call-service
+  service: energy_tariff_comparison.run_backtest
+```
+
+## Installation
+
+Copy `custom_components/energy_tariff_comparison` into your Home Assistant `custom_components` folder, or install via HACS (if published). Restart Home Assistant, then add the integration via **Settings → Devices & Services → Add Integration → Energy Tariff Comparison**.
+
+Configure your postal code (PLZ), backtest interval (7/30/90 days), and the energy consumption sensor to use. The integration will fetch usage from the recorder and prices from SMARD and run the backtest.
+
+## Attribution
+
+Price data: [SMARD](https://www.smard.de/) – Strommarktdaten (Bundesnetzagentur), CC BY 4.0.
+
+## Repository structure
+
+| File / folder | Purpose |
+|---------------|--------|
+| `custom_components/energy_tariff_comparison/` | Integration code |
+| `docs/plans/` | Design and planning docs |
+| `requirements.txt` | Dev/lint dependencies |
 
 ## Next steps
 
-These are some next steps you may want to look into:
-- Add tests to your integration, [`pytest-homeassistant-custom-component`](https://github.com/MatthewFlamm/pytest-homeassistant-custom-component) can help you get started.
-- Add brand images (logo/icon) to https://github.com/home-assistant/brands.
-- Create your first release.
-- Share your integration on the [Home Assistant Forum](https://community.home-assistant.io/).
-- Submit your integration to [HACS](https://hacs.xyz/docs/publish/start).
+- Add tests (e.g. `pytest-homeassistant-custom-component`).
+- Add brand images to [Home Assistant brands](https://github.com/home-assistant/brands).
+- Submit to [HACS](https://hacs.xyz/docs/publish/start) if desired.
