@@ -1,6 +1,7 @@
 {
   "name": "Energy Tariff Comparison",
   "render_readme": true,
+  "hide_default_branch": true,
   "homeassistant": "2025.2.0",
   "hacs": "2.0.0"
 }
