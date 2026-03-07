@@ -17,6 +17,7 @@ from .const import (
     DOMAIN,
     INTERVAL_PRESETS,
 )
+from .energy_dashboard import async_get_grid_consumption_statistic_ids
 
 
 class EnergyTariffComparisonFlowHandler(config_entries.ConfigFlow, domain=DOMAIN):
@@ -55,9 +56,22 @@ class EnergyTariffComparisonFlowHandler(config_entries.ConfigFlow, domain=DOMAIN
                 data=user_input,
             )
 
+        # First time showing form: pre-fill energy entity from Energy Dashboard
+        defaults: dict = {}
+        if user_input is None:
+            try:
+                stat_ids = await async_get_grid_consumption_statistic_ids(self.hass)
+                if stat_ids:
+                    # statistic_id is usually the same as entity_id for energy sensors
+                    defaults[CONF_ENERGY_ENTITY_ID] = stat_ids[0]
+            except Exception:
+                pass
+        else:
+            defaults = user_input
+
         return self.async_show_form(
             step_id="user",
-            data_schema=self._schema(user_input),
+            data_schema=self._schema(defaults),
         )
 
     async def async_get_options_flow(

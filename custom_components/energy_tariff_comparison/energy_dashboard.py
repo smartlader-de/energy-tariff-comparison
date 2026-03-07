@@ -42,8 +42,16 @@ async def async_get_grid_consumption_statistic_ids(hass: HomeAssistant) -> list[
     for source in sources:
         if source.get("type") != "grid":
             continue
-        # Grid: stat_energy_from = consumption from grid (what we need for backtest)
+        # Unified format (current HA): stat_energy_from on the grid source
         sid = source.get("stat_energy_from")
         if sid and isinstance(sid, str):
             stat_ids.append(sid)
+            continue
+        # Legacy format: flow_from list with stat_energy_from per entry
+        flow_from = source.get("flow_from") or []
+        for flow in flow_from:
+            if isinstance(flow, dict):
+                sid = flow.get("stat_energy_from")
+                if sid and isinstance(sid, str):
+                    stat_ids.append(sid)
     return stat_ids
